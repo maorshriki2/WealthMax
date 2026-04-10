@@ -1,0 +1,19 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand-950: #0b1220;
+  --color-brand-900: #0f1b33;
+  --color-brand-600: #2f6bff;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+/* Slightly iOS-like translucent header backdrop */
+.ios-blur {
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
