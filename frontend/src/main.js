@@ -18,6 +18,7 @@ function el(tag, attrs = {}, children = []) {
 
 const fmtMoney = new Intl.NumberFormat(undefined, { style: "currency", currency: "USD" });
 const fmtDay = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
+const fmtUpdated = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
 
 function parseISODate(s) {
   // `YYYY-MM-DD` -> Date in local time
@@ -157,7 +158,7 @@ function SummaryCard({ monthlySpending, portfolioValue }) {
   ]);
 }
 
-function TransactionsCard(tx) {
+function TransactionsCard(tx, updatedAtText = "Updated now") {
   return el("div", { class: "px-4 pt-4" }, [
     el("div", { class: "rounded-[28px] border border-white/10 bg-white/5 p-4" }, [
       el("div", { class: "mb-2 flex items-center justify-between" }, [
@@ -165,7 +166,7 @@ function TransactionsCard(tx) {
           el("div", { class: "text-sm font-semibold text-slate-100", text: "Recent transactions" }),
           el("div", { class: "text-xs text-slate-300/70", text: `${CARD_LABEL} • ${tx.length} items` }),
         ]),
-        el("div", { class: "text-xs text-slate-300/70", text: "Updated now" }),
+        el("div", { class: "text-xs text-slate-300/70", text: updatedAtText }),
       ]),
       el("div", { class: "divide-y divide-white/10" }, tx.map(TransactionRow)),
     ]),
@@ -221,19 +222,32 @@ async function fetchTransactions() {
   return await res.json();
 }
 
+async function syncTransactions() {
+  const res = await fetch(`${API_BASE}/api/sync`, { method: "POST", cache: "no-store" });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return await res.json();
+}
+
 function mount(node) {
   const root = document.getElementById("app");
   root.replaceChildren(node);
 }
 
-async function render() {
+function updatedAtLabel(isoString) {
+  if (!isoString) return "Updated now";
+  const d = new Date(isoString);
+  if (Number.isNaN(d.getTime())) return "Updated now";
+  return `Updated ${fmtUpdated.format(d)}`;
+}
+
+async function render(shouldSync = false) {
   let isSyncing = true;
   const renderSync = (content) =>
     mount(
       AppShell({
         content,
         footer: SyncButton({
-          onClick: () => render(),
+          onClick: () => render(true),
           disabled: isSyncing,
           label: isSyncing ? "Syncing…" : "Sync with MAX",
         }),
@@ -242,7 +256,9 @@ async function render() {
 
   renderSync(LoadingView());
   try {
-    const tx = await fetchTransactions();
+    const syncPayload = await (shouldSync ? syncTransactions() : Promise.resolve(null));
+    const tx = syncPayload?.transactions ?? (await fetchTransactions());
+    const updatedAtText = updatedAtLabel(syncPayload?.updated_at);
     isSyncing = false;
     if (!Array.isArray(tx) || tx.length === 0) {
       const content = el("div", {}, [
@@ -259,7 +275,7 @@ async function render() {
 
     const content = el("div", {}, [
       SummaryCard({ monthlySpending, portfolioValue }),
-      TransactionsCard(tx),
+      TransactionsCard(tx, updatedAtText),
       el("div", { class: "h-2" }),
     ]);
 
